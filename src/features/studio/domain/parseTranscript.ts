@@ -1,23 +1,68 @@
-import { Msg } from "@/types/chat";
+import type { Msg } from "@/types/chat";
 
 const TIMESTAMP_RE = /^\[(\d{2}\/\d{2}\/\d{4}) (\d{2}):(\d{2}):(\d{2})\]\s*$/;
-const SPEAKER_RE = /^(.*?)\s*:\s*$/;
+const SPEAKER_RE = /^(.+?)\s*:\s*$/;
+
 const NOISE_PREFIXES = [
-  "Commbox",
-  "Ticket Link",
-  "Summarise",
-  "Gemini Transcript",
-  "Turn on screen reader",
-  "To enable screen reader",
+  "commbox",
+  "ticket link",
+  "summarise",
+  "gemini transcript",
+  "turn on screen reader",
+  "to enable screen reader",
+  "work offline and don't miss a beat",
+  "work offline and don’t miss a beat",
+  "access your docs, sheets and slides files",
+  "not recommended on public or shared computers",
+  "commbox object id:",
+  "commbox ticket link:",
+];
+
+const NOISE_EXACT = new Set([
+  "הגיבו...",
+  "הגיבו…",
+  "summarise this data",
+  "gemini transcript analysis",
+  "or transcript",
+  "100%",
+  "b2",
+]);
+
+const NOISE_PATTERNS = [
+  /^to enable screen reader support,\s*press/i,
+  /^access your docs,\s*sheets and slides files/i,
+  /^not recommended on public or shared computers\.\s*show more/i,
 ];
 
 function defaultDelayMs(side: Msg["side"]) {
   return side === "sent" ? 450 : 650;
 }
 
+function normalizeForMatch(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/[’]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function normalizeForDedupe(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function isNoiseLine(line: string) {
-  const normalized = line.trim();
-  return NOISE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+  const normalized = normalizeForMatch(line);
+  if (!normalized) return false;
+
+  if (NOISE_EXACT.has(normalized)) return true;
+  if (NOISE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return true;
+
+  return NOISE_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
 function sideFromSpeaker(name: string): Msg["side"] {
@@ -36,7 +81,7 @@ function normalizeBody(lines: string[]) {
   for (const line of lines) {
     const trimmed = line.trim();
 
-    if (isNoiseLine(trimmed)) break;
+    if (isNoiseLine(trimmed)) continue;
 
     if (!trimmed) {
       if (hasContent && normalized[normalized.length - 1] !== "") {
@@ -49,6 +94,10 @@ function normalizeBody(lines: string[]) {
     hasContent = true;
   }
 
+  while (normalized[normalized.length - 1] === "") {
+    normalized.pop();
+  }
+
   return normalized.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -57,6 +106,7 @@ export function parseTranscript(raw: string): Msg[] {
 
   const lines = raw.replace(/\r\n?/g, "\n").split("\n");
   const messages: Msg[] = [];
+  const dedupe = new Set<string>();
   let current:
     | {
         timestamp: string;
@@ -76,6 +126,17 @@ export function parseTranscript(raw: string): Msg[] {
     }
 
     const side = sideFromSpeaker(current.speaker);
+    const dedupeKey = [
+      current.timestamp,
+      normalizeForDedupe(current.speaker),
+      normalizeForDedupe(text),
+    ].join("|");
+    if (dedupe.has(dedupeKey)) {
+      current = null;
+      return;
+    }
+
+    dedupe.add(dedupeKey);
     messages.push({
       id: `${messages.length}-${current.timestamp}`,
       side,
@@ -119,11 +180,6 @@ export function parseTranscript(raw: string): Msg[] {
     }
 
     if (!current) {
-      continue;
-    }
-
-    if (isNoiseLine(line)) {
-      finalize();
       continue;
     }
 

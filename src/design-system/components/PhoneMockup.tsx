@@ -86,23 +86,24 @@ export function PhoneMockup({
             {/* WhatsApp Nav Bar */}
             <div className="absolute left-3 right-3 top-[38px] z-[110] h-11">
               <div className="flex h-full items-center gap-2">
-                <div className="flex w-[50px] flex-none justify-start">
-                  <div className="flex h-[34px] min-w-[72px] items-center justify-center gap-[18px] rounded-full border border-white/10 bg-white/10 px-3 text-white/85 backdrop-blur-md">
+                <div className="flex w-[72px] flex-none justify-start">
+                  <div className="flex h-[34px] w-[72px] items-center justify-center gap-[18px] rounded-full border border-white/10 bg-white/10 px-3 text-white/85 backdrop-blur-md">
                     <FaVideo size={18} className="cursor-pointer hover:opacity-80" />
                     <FaPhone size={18} className="cursor-pointer hover:opacity-80" />
                   </div>
                 </div>
 
-                <div className="min-w-0 flex-1 px-2 text-center">
+                <div className="flex h-full min-w-0 flex-1 items-center justify-center px-2">
                   <h3
                     dir="rtl"
-                    className="translate-x-2 truncate text-[16px] font-semibold leading-none text-white/95"
+                    data-shift-on-capture="true"
+                    className="relative -top-px left-px max-w-full whitespace-nowrap text-center text-[16px] font-semibold leading-[20px] text-white/95"
                   >
                     {headerTitle}
                   </h3>
                 </div>
 
-                <div className="flex w-[65px] flex-none items-center justify-end gap-2.5">
+                <div className="flex w-[72px] flex-none items-center justify-end gap-2.5">
                   <div className="flex h-[30px] w-[30px] items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-blue-700 ring-1 ring-white/10">
                     <FaUser className="text-sm text-white" />
                   </div>
@@ -202,7 +203,11 @@ export function PhoneMockup({
               >
                 <FaPlus size={12} />
               </button>
-              <div dir="rtl" className="flex-1 text-right text-xs font-light text-[#aebac1]">
+              <div
+                dir="rtl"
+                data-hide-on-capture="true"
+                className="flex h-full flex-1 items-center justify-end text-right text-xs font-light leading-[16px] text-[#aebac1]"
+              >
                 הודעה
               </div>
               <button

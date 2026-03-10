@@ -23,6 +23,8 @@ const headerMeta = {
   subtitle: "Kravitz — Demo #12",
 };
 
+const DEFAULT_CHAT_TITLE = "תמיכה (מקור)";
+
 function nowTime() {
   return new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
 }
@@ -58,6 +60,22 @@ function recorderOptions() {
     return { mimeType: "video/webm" };
   }
   return undefined;
+}
+
+function hideCaptureOnlyElements(clonedDoc: Document) {
+  clonedDoc
+    .querySelectorAll<HTMLElement>("[data-hide-on-capture='true']")
+    .forEach((el) => {
+      el.style.visibility = "hidden";
+    });
+
+  clonedDoc
+    .querySelectorAll<HTMLElement>("[data-shift-on-capture='true']")
+    .forEach((el) => {
+      el.style.position = "relative";
+      el.style.top = "-5px";
+      el.style.left = "2px";
+    });
 }
 
 function normalizeClientMessages(input: unknown, prefix: string) {
@@ -99,6 +117,7 @@ function normalizeClientMessages(input: unknown, prefix: string) {
 export default function StudioScreen() {
   const [editMode, setEditMode] = useState(false);
   const [transcript, setTranscript] = useState("");
+  const [chatTitle, setChatTitle] = useState(DEFAULT_CHAT_TITLE);
   const [beforeMessages, setBeforeMessages] = useState<Msg[]>([]);
   const [afterMessages, setAfterMessages] = useState<Msg[]>([]);
   const [beforeReplayRunId, setBeforeReplayRunId] = useState(0);
@@ -116,6 +135,7 @@ export default function StudioScreen() {
   const afterCaptureRef = useRef<HTMLDivElement | null>(null);
   const beforeRecorderRef = useRef<RecorderController | null>(null);
   const afterRecorderRef = useRef<RecorderController | null>(null);
+  const resolvedChatTitle = chatTitle.trim() || DEFAULT_CHAT_TITLE;
 
   const stopBeforeRecording = useCallback((shouldDownload = true) => {
     beforeRecorderRef.current?.stop(shouldDownload);
@@ -313,6 +333,7 @@ export default function StudioScreen() {
     const canvas = await html2canvas(ref.current, {
       backgroundColor: null,
       scale: 2,
+      onclone: hideCaptureOnlyElements,
     });
     const blob = await canvasToBlob(canvas, "image/png");
     if (!blob) return;
@@ -333,6 +354,7 @@ export default function StudioScreen() {
     const firstFrame = await html2canvas(source, {
       backgroundColor: null,
       scale: 2,
+      onclone: hideCaptureOnlyElements,
     });
     const outputCanvas = document.createElement("canvas");
     outputCanvas.width = firstFrame.width;
@@ -358,6 +380,7 @@ export default function StudioScreen() {
       const snapshot = await html2canvas(ref.current, {
         backgroundColor: null,
         scale: 2,
+        onclone: hideCaptureOnlyElements,
       });
 
       if (stopped) return;
@@ -501,13 +524,31 @@ export default function StudioScreen() {
               />
             </div>
 
+            <div className="mb-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 shadow-inner">
+              <label
+                htmlFor="studio-chat-title"
+                className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-dark-300"
+              >
+                כותרת צ׳אט
+              </label>
+              <input
+                id="studio-chat-title"
+                dir="rtl"
+                type="text"
+                value={chatTitle}
+                onChange={(e) => setChatTitle(e.target.value)}
+                placeholder={DEFAULT_CHAT_TITLE}
+                className="w-full rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-right text-xs text-white placeholder-dark-500 shadow-inner transition-all focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20"
+              />
+            </div>
+
             {/* Before Phone */}
             <div className="relative w-full min-h-0 flex-1">
               <FlowColumn
                 title="Before (AS-IS)"
                 badge="Original"
                 editMode={editMode}
-                headerTitle="תמיכה (מקור)"
+                headerTitle={resolvedChatTitle}
                 messages={beforeMessages}
                 stagedMessages={beforeStage.visible}
                 stagedTyping={beforeStage.typing}
@@ -559,7 +600,7 @@ export default function StudioScreen() {
                 title="After (TO-BE)"
                 badge="AI Optimized"
                 editMode={editMode}
-                headerTitle="תמיכה (AI)"
+                headerTitle={resolvedChatTitle}
                 messages={afterMessages}
                 stagedMessages={afterStage.visible}
                 stagedTyping={afterStage.typing}
