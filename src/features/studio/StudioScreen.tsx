@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useRef, useEffect, type MutableRefObject, type RefObject, type Dispatch, type SetStateAction } from "react";
 import StudioHeader from "./components/StudioHeader";
-import AIAssistantPanel from "./components/AIAssistantPanel";
 import TranscriptPanel from "./components/TranscriptPanel";
 import FlowColumn from "./components/FlowColumn";
 import ReplayBar from "./components/ReplayBar";
@@ -78,79 +77,29 @@ function hideCaptureOnlyElements(clonedDoc: Document) {
     });
 }
 
-function normalizeClientMessages(input: unknown, prefix: string) {
-  if (!Array.isArray(input)) return [];
-
-  return input.flatMap((item, index) => {
-    if (!item || typeof item !== "object") return [];
-
-    const candidate = item as Partial<Msg>;
-    const side = candidate.side;
-    if ((side !== "sent" && side !== "received") || typeof candidate.text !== "string") {
-      return [];
-    }
-
-    const text = candidate.text.trim();
-    if (!text) return [];
-
-    const time =
-      typeof candidate.time === "string" && /^\d{2}:\d{2}$/.test(candidate.time)
-        ? candidate.time
-        : "";
-    const delayMs =
-      typeof candidate.delayMs === "number" && candidate.delayMs >= 0
-        ? candidate.delayMs
-        : defaultDelayMs(side);
-
-    return [
-      {
-        id: `${prefix}-${index}-${Date.now()}`,
-        side,
-        text,
-        time,
-        delayMs,
-      },
-    ];
-  });
-}
-
 export default function StudioScreen() {
   const [editMode, setEditMode] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [chatTitle, setChatTitle] = useState(DEFAULT_CHAT_TITLE);
   const [beforeMessages, setBeforeMessages] = useState<Msg[]>([]);
-  const [afterMessages, setAfterMessages] = useState<Msg[]>([]);
   const [beforeReplayRunId, setBeforeReplayRunId] = useState(0);
-  const [afterReplayRunId, setAfterReplayRunId] = useState(0);
   const [beforeReplaying, setBeforeReplaying] = useState(false);
-  const [afterReplaying, setAfterReplaying] = useState(false);
   const [beforePaused, setBeforePaused] = useState(false);
-  const [afterPaused, setAfterPaused] = useState(false);
   const [beforeSpeed, setBeforeSpeed] = useState(1);
-  const [afterSpeed, setAfterSpeed] = useState(1);
   const [beforeRecording, setBeforeRecording] = useState(false);
-  const [afterRecording, setAfterRecording] = useState(false);
-  const [isApplyingAfter, setIsApplyingAfter] = useState(false);
   const beforeCaptureRef = useRef<HTMLDivElement | null>(null);
-  const afterCaptureRef = useRef<HTMLDivElement | null>(null);
   const beforeRecorderRef = useRef<RecorderController | null>(null);
-  const afterRecorderRef = useRef<RecorderController | null>(null);
   const resolvedChatTitle = chatTitle.trim() || DEFAULT_CHAT_TITLE;
 
   const stopBeforeRecording = useCallback((shouldDownload = true) => {
     beforeRecorderRef.current?.stop(shouldDownload);
   }, []);
 
-  const stopAfterRecording = useCallback((shouldDownload = true) => {
-    afterRecorderRef.current?.stop(shouldDownload);
-  }, []);
-
   useEffect(() => {
     return () => {
       stopBeforeRecording(false);
-      stopAfterRecording(false);
     };
-  }, [stopAfterRecording, stopBeforeRecording]);
+  }, [stopBeforeRecording]);
 
   // ✅ useCallback: מנע יצירת functions חדשות בכל רינדור
   const handleBeforeAddMessage = useCallback((side: Msg['side'], text: string) => {
@@ -175,36 +124,9 @@ export default function StudioScreen() {
     });
   }, []);
 
-  const handleAfterAddMessage = useCallback((side: Msg['side'], text: string) => {
-    setAfterMessages((p) => [...p, { id: String(Date.now()), side, text, time: nowTime(), delayMs: defaultDelayMs(side) }]);
-  }, []);
-
-  const handleAfterEditMessage = useCallback((id: string) => {
-    const t = prompt("עריכת הודעה:");
-    if (t) setAfterMessages((p) => p.map((m) => m.id === id ? { ...m, text: t } : m));
-  }, []);
-
-  const handleAfterDeleteMessage = useCallback((id: string) => {
-    setAfterMessages((p) => p.filter((m) => m.id !== id));
-  }, []);
-
-  const handleAfterAddAfter = useCallback((id: string) => {
-    const t = prompt("הוסף הודעה אחרי:");
-    if (t) setAfterMessages((p) => {
-      const idx = p.findIndex((m) => m.id === id);
-      if (idx === -1) return p;
-      return [...p.slice(0, idx + 1), { id: String(Date.now()), side: "received", text: t, time: nowTime(), delayMs: defaultDelayMs("received") }, ...p.slice(idx + 1)];
-    });
-  }, []);
-
   const handleBeforeReplayDone = useCallback(() => {
     setBeforeReplaying(false);
     setBeforePaused(false);
-  }, []);
-
-  const handleAfterReplayDone = useCallback(() => {
-    setAfterReplaying(false);
-    setAfterPaused(false);
   }, []);
 
   const beforeStage = useStagedMessages(
@@ -219,28 +141,10 @@ export default function StudioScreen() {
     },
   );
 
-  const afterStage = useStagedMessages(
-    afterMessages,
-    afterReplayRunId,
-    afterReplaying,
-    {
-      speed: afterSpeed,
-      gapMs: 220,
-      paused: afterPaused,
-      onDone: handleAfterReplayDone,
-    },
-  );
-
   const handleBeforeReplay = useCallback(() => {
     setBeforePaused(false);
     setBeforeReplaying(true);
     setBeforeReplayRunId((x) => x + 1);
-  }, []);
-
-  const handleAfterReplay = useCallback(() => {
-    setAfterPaused(false);
-    setAfterReplaying(true);
-    setAfterReplayRunId((x) => x + 1);
   }, []);
 
   const resetBeforeReplay = useCallback(() => {
@@ -248,69 +152,22 @@ export default function StudioScreen() {
     setBeforeReplaying(false);
   }, []);
 
-  const resetAfterReplay = useCallback(() => {
-    setAfterPaused(false);
-    setAfterReplaying(false);
-  }, []);
-
   const handleParseTranscript = useCallback(() => {
     const parsed = parseTranscript(transcript);
     resetBeforeReplay();
-    resetAfterReplay();
     setBeforeMessages(parsed);
-    setAfterMessages([]);
-  }, [resetAfterReplay, resetBeforeReplay, transcript]);
+  }, [resetBeforeReplay, transcript]);
 
   const handleClearTranscript = useCallback(() => {
     setTranscript("");
     resetBeforeReplay();
-    resetAfterReplay();
     setBeforeMessages([]);
-    setAfterMessages([]);
-  }, [resetAfterReplay, resetBeforeReplay]);
-
-  const handleApplyToTobe = useCallback(async ({ promptText }: { promptText?: string }) => {
-    if (beforeMessages.length === 0 || isApplyingAfter) return;
-
-    setIsApplyingAfter(true);
-
-    try {
-      const response = await fetch("/api/generate-after", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          transcriptRaw: transcript,
-          beforeMessages,
-          prompt: promptText,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`generate-after failed with ${response.status}`);
-      }
-
-      const data = (await response.json()) as { afterMessages?: unknown };
-      const normalized = normalizeClientMessages(data.afterMessages, "after");
-      if (normalized.length === 0) {
-        throw new Error("generate-after returned no valid messages");
-      }
-
-      resetAfterReplay();
-      setAfterMessages(normalized);
-    } catch (error) {
-      console.error("Failed to apply TO-BE", error);
-    } finally {
-      setIsApplyingAfter(false);
-    }
-  }, [beforeMessages, isApplyingAfter, resetAfterReplay, transcript]);
+  }, [resetBeforeReplay]);
 
   const handleSaveVersion = useCallback(() => {
     const payload = {
       transcriptRaw: transcript,
       beforeMessages,
-      afterMessages,
       meta: {
         title: headerMeta.title,
         subtitle: headerMeta.subtitle,
@@ -324,7 +181,7 @@ export default function StudioScreen() {
       }),
       `demo-studio-${Date.now()}.json`,
     );
-  }, [afterMessages, beforeMessages, transcript]);
+  }, [beforeMessages, transcript]);
 
   const capturePng = useCallback(async (ref: RefObject<HTMLDivElement | null>, prefix: string) => {
     if (!ref.current) return;
@@ -455,10 +312,6 @@ export default function StudioScreen() {
     void capturePng(beforeCaptureRef, "before");
   }, [capturePng]);
 
-  const handleAfterScreenshot = useCallback(() => {
-    void capturePng(afterCaptureRef, "after");
-  }, [capturePng]);
-
   const handleBeforeToggleRecording = useCallback(() => {
     if (beforeRecorderRef.current) {
       stopBeforeRecording();
@@ -472,20 +325,6 @@ export default function StudioScreen() {
       setBeforeRecording,
     );
   }, [startRecording, stopBeforeRecording]);
-
-  const handleAfterToggleRecording = useCallback(() => {
-    if (afterRecorderRef.current) {
-      stopAfterRecording();
-      return;
-    }
-
-    void startRecording(
-      afterCaptureRef,
-      "after",
-      afterRecorderRef,
-      setAfterRecording,
-    );
-  }, [startRecording, stopAfterRecording]);
 
   return (
     <div dir="rtl" className="relative min-h-screen bg-[#0A0D14] text-white flex flex-col font-sans overflow-x-hidden">
@@ -505,132 +344,68 @@ export default function StudioScreen() {
 
       {/* אזור התוכן המרכזי */}
       <main className="z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-4 pt-8 pb-8 sm:px-6 lg:px-8">
-        
-        {/* קונטיינר החלוקה: Flex קשיח שמכריח 2 עמודות במסכים גדולים */}
-        <div className="flex flex-col lg:flex-row w-full gap-6 xl:gap-8 flex-1 items-stretch">
-          
-          {/* ========================================== */}
-          {/* צד ימין (Transcript + AS-IS)                */}
-          {/* ========================================== */}
-          <section className="flex flex-col w-full lg:w-1/2 min-w-0 flex-1 overflow-hidden rounded-[32px] border border-white/5 bg-white/[0.02] p-6 shadow-2xl backdrop-blur-xl">
-            
-            {/* Transcript Panel */}
-            <div className="w-full h-[260px] lg:h-[300px] shrink-0 mb-6">
-              <TranscriptPanel
-                value={transcript}
-                onChange={setTranscript}
-                onParse={handleParseTranscript}
-                onClear={handleClearTranscript}
-              />
-            </div>
+        <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[32px] border border-white/5 bg-white/[0.02] p-6 shadow-2xl backdrop-blur-xl">
+          <div className="mb-6 h-[260px] w-full shrink-0 lg:h-[300px]">
+            <TranscriptPanel
+              value={transcript}
+              onChange={setTranscript}
+              onParse={handleParseTranscript}
+              onClear={handleClearTranscript}
+            />
+          </div>
 
-            <div className="mb-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 shadow-inner">
-              <label
-                htmlFor="studio-chat-title"
-                className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-dark-300"
-              >
-                כותרת צ׳אט
-              </label>
-              <input
-                id="studio-chat-title"
-                dir="rtl"
-                type="text"
-                value={chatTitle}
-                onChange={(e) => setChatTitle(e.target.value)}
-                placeholder={DEFAULT_CHAT_TITLE}
-                className="w-full rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-right text-xs text-white placeholder-dark-500 shadow-inner transition-all focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20"
-              />
-            </div>
+          <div className="mb-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 shadow-inner">
+            <label
+              htmlFor="studio-chat-title"
+              className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-dark-300"
+            >
+              כותרת צ׳אט
+            </label>
+            <input
+              id="studio-chat-title"
+              dir="rtl"
+              type="text"
+              value={chatTitle}
+              onChange={(e) => setChatTitle(e.target.value)}
+              placeholder={DEFAULT_CHAT_TITLE}
+              className="w-full rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-right text-xs text-white placeholder-dark-500 shadow-inner transition-all focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20"
+            />
+          </div>
 
-            {/* Before Phone */}
-            <div className="relative w-full min-h-0 flex-1">
-              <FlowColumn
-                title="Before (AS-IS)"
-                badge="Original"
-                editMode={editMode}
-                headerTitle={resolvedChatTitle}
-                messages={beforeMessages}
-                stagedMessages={beforeStage.visible}
-                stagedTyping={beforeStage.typing}
-                isReplaying={beforeReplaying}
-                captureRef={beforeCaptureRef}
-                captureId="before-phone"
-                onAddMessage={handleBeforeAddMessage}
-                onEditMessage={handleBeforeEditMessage}
-                onDeleteMessage={handleBeforeDeleteMessage}
-                onAddAfter={handleBeforeAddAfter}
-              />
-            </div>
+          <div className="relative min-h-0 w-full flex-1">
+            <FlowColumn
+              title="Before (AS-IS)"
+              badge="Original"
+              editMode={editMode}
+              headerTitle={resolvedChatTitle}
+              messages={beforeMessages}
+              stagedMessages={beforeStage.visible}
+              stagedTyping={beforeStage.typing}
+              isReplaying={beforeReplaying}
+              captureRef={beforeCaptureRef}
+              captureId="before-phone"
+              onAddMessage={handleBeforeAddMessage}
+              onEditMessage={handleBeforeEditMessage}
+              onDeleteMessage={handleBeforeDeleteMessage}
+              onAddAfter={handleBeforeAddAfter}
+            />
+          </div>
 
-            <div className="mt-auto border-t border-white/5 pt-4">
-              <ReplayBar
-                progress={beforeStage.progress}
-                speed={beforeSpeed}
-                isReplaying={beforeReplaying}
-                paused={beforePaused}
-                recording={beforeRecording}
-                onReplay={handleBeforeReplay}
-                onTogglePause={() => setBeforePaused((p) => !p)}
-                onScreenshot={handleBeforeScreenshot}
-                onToggleRecording={handleBeforeToggleRecording}
-                onSpeedChange={setBeforeSpeed}
-              />
-            </div>
-          </section>
-
-          {/* ========================================== */}
-          {/* צד שמאל (AI Assistant + TO-BE)             */}
-          {/* ========================================== */}
-          <section className="relative flex flex-col w-full lg:w-1/2 min-w-0 flex-1 overflow-hidden rounded-[32px] border border-blue-500/20 bg-blue-900/[0.04] p-6 shadow-[0_0_50px_-20px_rgba(59,130,246,0.2)] backdrop-blur-xl">
-            
-            {/* הילה כחולה עדינה */}
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/40 to-transparent" />
-
-            {/* AI Panel */}
-            <div className="w-full h-[260px] lg:h-[300px] shrink-0 mb-6">
-              <AIAssistantPanel
-                onApplyToTobe={handleApplyToTobe}
-                isApplying={isApplyingAfter}
-              />
-            </div>
-
-            {/* After Phone */}
-            <div className="relative w-full min-h-0 flex-1">
-              <FlowColumn
-                title="After (TO-BE)"
-                badge="AI Optimized"
-                editMode={editMode}
-                headerTitle={resolvedChatTitle}
-                messages={afterMessages}
-                stagedMessages={afterStage.visible}
-                stagedTyping={afterStage.typing}
-                isReplaying={afterReplaying}
-                captureRef={afterCaptureRef}
-                captureId="after-phone"
-                onAddMessage={handleAfterAddMessage}
-                onEditMessage={handleAfterEditMessage}
-                onDeleteMessage={handleAfterDeleteMessage}
-                onAddAfter={handleAfterAddAfter}
-              />
-            </div>
-
-            <div className="mt-auto border-t border-white/5 pt-4">
-              <ReplayBar
-                progress={afterStage.progress}
-                speed={afterSpeed}
-                isReplaying={afterReplaying}
-                paused={afterPaused}
-                recording={afterRecording}
-                onReplay={handleAfterReplay}
-                onTogglePause={() => setAfterPaused((p) => !p)}
-                onScreenshot={handleAfterScreenshot}
-                onToggleRecording={handleAfterToggleRecording}
-                onSpeedChange={setAfterSpeed}
-              />
-            </div>
-          </section>
-
-        </div>
+          <div className="mt-auto border-t border-white/5 pt-4">
+            <ReplayBar
+              progress={beforeStage.progress}
+              speed={beforeSpeed}
+              isReplaying={beforeReplaying}
+              paused={beforePaused}
+              recording={beforeRecording}
+              onReplay={handleBeforeReplay}
+              onTogglePause={() => setBeforePaused((p) => !p)}
+              onScreenshot={handleBeforeScreenshot}
+              onToggleRecording={handleBeforeToggleRecording}
+              onSpeedChange={setBeforeSpeed}
+            />
+          </div>
+        </section>
       </main>
     </div>
   );

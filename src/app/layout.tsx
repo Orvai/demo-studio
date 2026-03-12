@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Demo Studio",
-  description: "Transcript → Before/After → Replay → Export",
+  description: "Transcript → Before (AS-IS) → Replay → Export",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
